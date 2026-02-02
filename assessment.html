@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NICMS - Assessment</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <nav id="sidebar" class="sidebar">
+            <!-- Populated by JS -->
+        </nav>
+        
+        <main class="main-content">
+            <header class="mb-20">
+                <h1>Clinical Assessment</h1>
+                <p>Conduct assessments and determine severity classification.</p>
+            </header>
+
+            <div id="alert-box"></div>
+
+            <!-- VIEW 1: Case List -->
+            <div id="case-list-view">
+                <div class="table-responsive">
+                    <h3>Pending Assessments</h3>
+                    <table id="assessment-queue-table">
+                        <thead>
+                            <tr>
+                                <th>Case ID</th>
+                                <th>Client Name</th>
+                                <th>Age</th>
+                                <th>Concerns</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- VIEW 2: Assessment Form -->
+            <div id="assessment-form-view" class="hidden">
+                <button onclick="window.location.href='assessment.html'" class="btn btn-secondary mb-20">&larr; Back to Queue</button>
+                
+                <div class="stat-card mb-20">
+                    <h3>Case Details: <span id="case-id-display"></span></h3>
+                    <p><strong>Name:</strong> <span id="client-name-display"></span></p>
+                    <p><strong>Presenting Concerns:</strong> <span id="client-concerns-display"></span></p>
+                </div>
+
+                <div class="stat-card">
+                    <form id="assessment-form">
+                        <h3>Assessment Tools</h3>
+                        <p class="mb-20">Rate the client on the following domains (0 = No Concern, 5 = Severe Concern).</p>
+
+                        <div class="form-group">
+                            <label>1. Developmental Milestones (Motor, Speech, Cognitive)</label>
+                            <input type="range" id="score-dev" min="0" max="5" value="0" class="form-control" oninput="updateTotal()">
+                            <div style="display:flex; justify-content:space-between;"><span>Normal (0)</span><span>Severe Delay (5)</span></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>2. Behavioral Observations (Attention, Hyperactivity, Aggression)</label>
+                            <input type="range" id="score-beh" min="0" max="5" value="0" class="form-control" oninput="updateTotal()">
+                            <div style="display:flex; justify-content:space-between;"><span>Typical (0)</span><span>Significant Concern (5)</span></div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>3. Social Communication & Interaction</label>
+                            <input type="range" id="score-soc" min="0" max="5" value="0" class="form-control" oninput="updateTotal()">
+                            <div style="display:flex; justify-content:space-between;"><span>Appropriate (0)</span><span>Severe Deficit (5)</span></div>
+                        </div>
+
+                        <div class="stat-card warning mt-20" style="text-align: center;">
+                            <h4>Calculated Severity Score: <span id="total-score">0</span></h4>
+                            <h2 id="severity-result">Mild</h2>
+                            <p id="recommendation-text">Community Support Recommended</p>
+                        </div>
+
+                        <div class="form-group mt-20">
+                            <label>Clinical Notes / Observations</label>
+                            <textarea id="assessment-notes" class="form-control" rows="4" required></textarea>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Provisional Classification</label>
+                            <select id="classification" class="form-control" required>
+                                <option value="">Select...</option>
+                                <option value="ASD">Autism Spectrum Disorder (ASD)</option>
+                                <option value="ADHD">ADHD</option>
+                                <option value="ID">Intellectual Disability</option>
+                                <option value="Learning Disorder">Specific Learning Disorder</option>
+                                <option value="Global Delay">Global Developmental Delay</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-block">Submit Assessment</button>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        Auth.enforceRole([ROLES.CORE_TEAM, ROLES.SUPERVISOR, ROLES.ASSESSOR]);
+        UI.renderNav();
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const caseId = urlParams.get('id');
+        const user = Auth.getUser();
+
+        function updateTotal() {
+            const dev = parseInt(document.getElementById('score-dev').value);
+            const beh = parseInt(document.getElementById('score-beh').value);
+            const soc = parseInt(document.getElementById('score-soc').value);
+            const total = dev + beh + soc;
+            
+            document.getElementById('total-score').textContent = total;
+
+            const scores = { dev, beh, soc };
+            const severity = Logic.calculateSeverity(scores);
+            const resultEl = document.getElementById('severity-result');
+            const recEl = document.getElementById('recommendation-text');
+
+            resultEl.textContent = severity;
+            
+            if (severity === 'Mild') {
+                resultEl.style.color = 'green';
+                recEl.textContent = "Community Support Recommended";
+            } else if (severity === 'Moderate') {
+                resultEl.style.color = 'orange';
+                recEl.textContent = "Structured Intervention Recommended";
+            } else {
+                resultEl.style.color = 'red';
+                recEl.textContent = "ESCALATION TRIGGERED: Specialist Referral Required";
+            }
+        }
+
+        if (caseId) {
+            // Assessment Form View
+            document.getElementById('case-list-view').classList.add('hidden');
+            document.getElementById('assessment-form-view').classList.remove('hidden');
+
+            const cases = DB.getCases();
+            const currentCase = cases.find(c => c.id === caseId);
+
+            if (!currentCase) {
+                alert("Case not found!");
+                window.location.href = 'assessment.html';
+            }
+
+            document.getElementById('case-id-display').textContent = currentCase.id;
+            document.getElementById('client-name-display').textContent = currentCase.name;
+            document.getElementById('client-concerns-display').textContent = currentCase.concerns;
+
+            document.getElementById('assessment-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                
+                const scores = {
+                    dev: parseInt(document.getElementById('score-dev').value),
+                    beh: parseInt(document.getElementById('score-beh').value),
+                    soc: parseInt(document.getElementById('score-soc').value)
+                };
+                
+                const severity = Logic.calculateSeverity(scores);
+
+                currentCase.status = 'Intervention';
+                currentCase.severity = severity;
+                currentCase.assessmentDate = new Date().toISOString();
+                currentCase.assessedBy = user.username;
+                currentCase.classification = document.getElementById('classification').value;
+                currentCase.assessmentNotes = document.getElementById('assessment-notes').value;
+                currentCase.scores = scores;
+
+                // Handle Escalation
+                if (severity === 'Severe') {
+                    currentCase.isEscalated = true;
+                    currentCase.escalationReason = "High Severity Score";
+                    DB.addLog('Escalation Triggered', `Case ${currentCase.id} flagged as SEVERE.`);
+                    alert("WARNING: This case has been flagged for ESCALATION to the Core Team.");
+                }
+
+                DB.saveCase(currentCase);
+                DB.addLog('Assessment Completed', `Assessed ${currentCase.id} as ${severity}`);
+                
+                window.location.href = 'dashboard.html';
+            });
+
+        } else {
+            // Queue View
+            const tbody = document.querySelector('#assessment-queue-table tbody');
+            const allCases = DB.getCases();
+            
+            // Filter: Status = Assessment OR Identification, AND matches User County
+            const pendingCases = allCases.filter(c => {
+                const needsAssessment = (c.status === 'Identification' || c.status === 'Assessment');
+                const canAccess = Auth.canAccessCounty(c.county);
+                return needsAssessment && canAccess;
+            });
+
+            if (pendingCases.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No pending assessments in your queue.</td></tr>';
+            } else {
+                pendingCases.forEach(c => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${c.id}</td>
+                        <td>${c.name}</td>
+                        <td>${c.dob}</td>
+                        <td>${c.concerns.substring(0, 50)}...</td>
+                        <td><a href="assessment.html?id=${c.id}" class="btn btn-primary">Start Assessment</a></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+    </script>
+</body>
+</html>

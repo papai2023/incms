@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NICMS - Reports</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .report-section { margin-bottom: 40px; }
+        .bar-chart { display: flex; align-items: flex-end; height: 200px; gap: 20px; padding: 20px; border-bottom: 2px solid #ddd; }
+        .bar-group { display: flex; flex-direction: column; align-items: center; flex: 1; }
+        .bar { width: 40px; background-color: var(--secondary-color); transition: height 0.5s; border-radius: 4px 4px 0 0; }
+        .bar-label { margin-top: 10px; font-size: 0.8rem; text-align: center; }
+        .bar-val { margin-bottom: 5px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <nav id="sidebar" class="sidebar">
+            <!-- Populated by JS -->
+        </nav>
+        
+        <main class="main-content">
+            <header class="mb-20" style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h1>Reports & Analytics</h1>
+                    <p>Programmatic insights and donor-ready exports.</p>
+                </div>
+                <div>
+                    <button class="btn btn-primary" onclick="alert('Downloading CSV...')">Export CSV</button>
+                    <button class="btn btn-danger" onclick="alert('Downloading PDF...')">Export PDF</button>
+                </div>
+            </header>
+
+            <div class="report-section">
+                <h3>Case Severity Distribution</h3>
+                <div class="stat-card">
+                    <div class="bar-chart" id="severity-chart">
+                        <!-- Bars injected via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="report-section">
+                <h3>Cases by County</h3>
+                <div class="table-responsive">
+                    <table id="county-table">
+                        <thead>
+                            <tr>
+                                <th>County</th>
+                                <th>Total Cases</th>
+                                <th>Mild</th>
+                                <th>Moderate</th>
+                                <th>Severe</th>
+                                <th>Escalated</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="report-section">
+                <h3>Staff Performance (Caseload)</h3>
+                <div class="table-responsive">
+                    <table id="staff-table">
+                        <thead>
+                            <tr>
+                                <th>Staff Member</th>
+                                <th>Role</th>
+                                <th>Assigned Cases</th>
+                                <th>Last Active</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Mock Data for Demo -->
+                            <tr><td>Off. John</td><td>Assessor</td><td>12</td><td>Today</td></tr>
+                            <tr><td>Therapist Mary</td><td>Intervenor</td><td>8</td><td>Yesterday</td></tr>
+                            <tr><td>Sup. Jane</td><td>Supervisor</td><td>N/A</td><td>Today</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        Auth.enforceRole([ROLES.CORE_TEAM, ROLES.SUPERVISOR]);
+        UI.renderNav();
+        const user = Auth.getUser();
+
+        // Security Check (Redundant but keeps logic safe)
+        if (![ROLES.CORE_TEAM, ROLES.SUPERVISOR].includes(user.role)) {
+            alert("Access Denied");
+            window.location.href = 'dashboard.html';
+        }
+
+        const cases = DB.getCases();
+        
+        // --- Severity Chart Data ---
+        const severityCounts = { Mild: 0, Moderate: 0, Severe: 0 };
+        cases.forEach(c => {
+            if (c.severity) severityCounts[c.severity]++;
+        });
+        const maxVal = Math.max(...Object.values(severityCounts), 10); // Scale
+
+        const chartHTML = Object.keys(severityCounts).map(k => {
+            const count = severityCounts[k];
+            const height = (count / maxVal) * 100;
+            let color = '#27ae60';
+            if(k === 'Moderate') color = '#f39c12';
+            if(k === 'Severe') color = '#e74c3c';
+            
+            return `
+                <div class="bar-group">
+                    <span class="bar-val">${count}</span>
+                    <div class="bar" style="height: ${height}%; background-color: ${color};"></div>
+                    <span class="bar-label">${k}</span>
+                </div>
+            `;
+        }).join('');
+        document.getElementById('severity-chart').innerHTML = chartHTML;
+
+
+        // --- County Table Data ---
+        const countyStats = {};
+        cases.forEach(c => {
+            if (!countyStats[c.county]) countyStats[c.county] = { total: 0, mild: 0, mod: 0, sev: 0, esc: 0 };
+            countyStats[c.county].total++;
+            if(c.severity === 'Mild') countyStats[c.county].mild++;
+            if(c.severity === 'Moderate') countyStats[c.county].mod++;
+            if(c.severity === 'Severe') countyStats[c.county].sev++;
+            if(c.isEscalated) countyStats[c.county].esc++;
+        });
+
+        const countyBody = document.querySelector('#county-table tbody');
+        if (Object.keys(countyStats).length === 0) {
+            countyBody.innerHTML = '<tr><td colspan="6">No data available.</td></tr>';
+        } else {
+            Object.keys(countyStats).forEach(county => {
+                // Filter for Supervisor
+                if (user.role === ROLES.SUPERVISOR && user.county !== county) return;
+
+                const s = countyStats[county];
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${county}</td>
+                    <td>${s.total}</td>
+                    <td>${s.mild}</td>
+                    <td>${s.mod}</td>
+                    <td>${s.sev}</td>
+                    <td><span class="badge badge-severe">${s.esc}</span></td>
+                `;
+                countyBody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
